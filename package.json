@@ -1,0 +1,37 @@
+{
+  "name": "kisah-aco-sepatu-diskon",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kisah Aco' & Sepatu Diskon: kartun 2D bermulut di dunia 3D WebGL2 (tanpa three.js), Remotion, 1080x1920, 30 fps, 3.030 frame.",
+  "scripts": {
+    "start": "remotion studio",
+    "typecheck": "tsc -p tsconfig.json",
+    "check:shots": "node scripts/cek_shots.mjs",
+    "check:clean": "node scripts/cek_bersih.mjs",
+    "check:audio": "node scripts/preflight.mjs",
+    "check": "npm run typecheck && npm run check:shots && npm run check:clean && npm run check:audio",
+    "still": "remotion still AcoSepatuDiskon --frame=721 out/f721.png",
+    "render": "remotion render AcoSepatuDiskon out/acok.mp4",
+    "render:pratinjau": "remotion render AcoSepatuDiskon out/pratinjau.mp4 --scale=0.5",
+    "test:webgl": "node scripts/webgl_test.mjs",
+    "lembar": "node scripts/lembar_tokoh.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.549",
+    "@remotion/google-fonts": "^4.0.549",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.549"
+  },
+  "devDependencies": {
+    "@napi-rs/canvas": "1.2.1",
+    "@sparticuz/chromium": "158.0.1",
+    "@types/react": "19.3.3",
+    "esbuild": "0.28.2",
+    "puppeteer-core": "26.1.0",
+    "typescript": "7.0.2"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
