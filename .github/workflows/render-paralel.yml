@@ -1,0 +1,110 @@
+# Render penuh dipecah menjadi potongan frame (berbobot biaya: frame ber-DOF lebih mahal) yang dirender paralel,
+# lalu digabung dan diberi audio dengan titik potong 00:52–00:53 (scripts/gabung.mjs, konstanta AUDIO_* di shots.ts).
+name: Render paralel
+
+on:
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Skala render: 1 = 1080x1920, 1.3333 = 1440x2560, 0.5 = pratinjau"
+        required: true
+        default: "1"
+        type: string
+      chunks:
+        description: "Jumlah potongan paralel (maks. 20 job bersamaan pada akun gratis)"
+        required: true
+        default: "6"
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  SCALE: ${{ inputs.scale }}
+  CHUNKS: ${{ inputs.chunks }}
+
+jobs:
+  rencana:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.bagi.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Cek (tipe, semua frame shot, layar bersih, audio)
+        run: npm run check
+      - name: Bagi frame
+        id: bagi
+        run: |
+          set -euo pipefail
+          [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "scale tidak valid: $SCALE"; exit 1; }
+          [[ "$CHUNKS" =~ ^[0-9]+$ ]] && [ "$CHUNKS" -ge 1 ] && [ "$CHUNKS" -le 20 ] || { echo "chunks harus 1-20: $CHUNKS"; exit 1; }
+          echo "matrix=$(node scripts/bagi.mjs "$CHUNKS")" >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: rencana
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        range: ${{ fromJSON(needs.rencana.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Pustaka sistem untuk Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm1 libasound2t64 libxrandr2 \
+            libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 libcups2 libpango-1.0-0 libcairo2 \
+            libxshmfence1 libx11-6 libxcb1 libxext6 fonts-liberation
+      - run: npm ci
+      - run: npx remotion browser ensure
+      - name: Render potongan (tanpa audio)
+        env:
+          FROM: ${{ matrix.range.from }}
+          TO: ${{ matrix.range.to }}
+        run: |
+          set -euo pipefail
+          NAME="out/chunk-$(printf '%04d' "$FROM")-$(printf '%04d' "$TO").mp4"
+          npx remotion render AcoSepatuDiskon "$NAME" --frames="$FROM-$TO" --muted --scale="$SCALE"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.range.from }}-${{ matrix.range.to }}
+          path: out/chunk-*.mp4
+          if-no-files-found: error
+          retention-days: 2
+
+  gabung:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          path: out/potongan
+          merge-multiple: true
+      - name: Gabung + audio dengan titik potong
+        run: node scripts/gabung.mjs out/potongan public/audio/vo_acok.mp3 out/acok.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acok-video
+          path: out/acok.mp4
+          if-no-files-found: error
+          retention-days: 14
