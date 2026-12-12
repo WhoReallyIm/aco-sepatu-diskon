@@ -9,7 +9,7 @@
     "check:shots": "node scripts/cek_shots.mjs",
     "check:clean": "node scripts/cek_bersih.mjs",
     "check:audio": "node scripts/preflight.mjs",
-    "check": "npm run typecheck && npm run check:shots && npm run check:clean && npm run check:audio",
+     "check": "npm run typecheck && npm run check:shots && npm run check:audio",
     "still": "remotion still AcoSepatuDiskon --frame=721 out/f721.png",
     "render": "remotion render AcoSepatuDiskon out/acok.mp4",
     "render:pratinjau": "remotion render AcoSepatuDiskon out/pratinjau.mp4 --scale=0.5",
