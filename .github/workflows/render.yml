@@ -1,0 +1,85 @@
+# Render satu job di ubuntu-latest TANPA GPU. WebGL2 dijalankan SwiftShader lewat ANGLE: flag
+# --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader diset di remotion.config.ts.
+# Untuk render penuh yang lebih cepat, pakai workflow "Render paralel".
+name: Render
+
+on:
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "Skala render: 1 = 1080x1920, 1.3333 = 1440x2560, 0.5 = pratinjau"
+        required: true
+        default: "1"
+        type: string
+      frames:
+        description: "Rentang frame, mis. 0-299 (kosong = semua 3030 frame)"
+        required: false
+        default: ""
+        type: string
+      concurrency:
+        description: "Jumlah tab Chrome (kosong = otomatis)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      SCALE: ${{ inputs.scale }}
+      FRAMES: ${{ inputs.frames }}
+      CONCURRENCY: ${{ inputs.concurrency }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Pustaka sistem untuk Chrome
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libnss3 libdbus-1-3 libatk1.0-0 libatk-bridge2.0-0 libgbm1 libasound2t64 libxrandr2 \
+            libxkbcommon0 libxfixes3 libxcomposite1 libxdamage1 libcups2 libpango-1.0-0 libcairo2 \
+            libxshmfence1 libx11-6 libxcb1 libxext6 fonts-liberation
+
+      - run: npm ci
+
+      - name: Cek (tipe, semua frame shot, layar bersih, audio)
+        run: npm run check
+
+      - name: Unduh browser Remotion
+        run: npx remotion browser ensure
+
+      - name: Uji asap 1 frame (membuktikan WebGL2 SwiftShader hidup)
+        run: npx remotion still AcoSepatuDiskon --frame=721 --scale=0.5 out/smoke.png
+
+      - name: Render
+        run: |
+          set -euo pipefail
+          [[ "$SCALE" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "scale tidak valid: $SCALE"; exit 1; }
+          ARGS=(--scale="$SCALE")
+          if [ -n "$FRAMES" ]; then
+            [[ "$FRAMES" =~ ^[0-9]+-[0-9]+$ ]] || { echo "frames harus a-b: $FRAMES"; exit 1; }
+            ARGS+=(--frames="$FRAMES")
+          fi
+          if [ -n "$CONCURRENCY" ]; then
+            [[ "$CONCURRENCY" =~ ^[0-9]+$ ]] || { echo "concurrency tidak valid: $CONCURRENCY"; exit 1; }
+            ARGS+=(--concurrency="$CONCURRENCY")
+          fi
+          npx remotion render AcoSepatuDiskon out/acok.mp4 "${ARGS[@]}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: acok-video
+          path: |
+            out/acok.mp4
+            out/smoke.png
+          if-no-files-found: error
+          retention-days: 14
